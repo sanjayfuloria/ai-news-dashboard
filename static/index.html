@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI News Dashboard</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d27;
+      --surface2: #22263a;
+      --border: #2e3250;
+      --accent: #6c8eff;
+      --accent2: #a78bfa;
+      --text: #e2e8f0;
+      --muted: #8892a4;
+      --research: #34d399;
+      --industry: #60a5fa;
+      --opensource: #f59e0b;
+      --community: #f472b6;
+      --error: #f87171;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      min-height: 100vh;
+    }
+
+    /* ── Header ── */
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 18px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .header-left h1 {
+      font-size: 1.4rem;
+      font-weight: 700;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .header-left .subtitle {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    #last-updated {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    #refresh-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff;
+      border: none;
+      padding: 9px 20px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.1s;
+    }
+
+    #refresh-btn:hover { opacity: 0.9; transform: translateY(-1px); }
+    #refresh-btn:active { transform: translateY(0); }
+    #refresh-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+    .spinner {
+      display: none;
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Main ── */
+    main {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 28px 32px;
+    }
+
+    /* ── Status bar ── */
+    #status-bar {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 18px;
+      margin-bottom: 24px;
+      font-size: 0.85rem;
+    }
+
+    #status-bar.visible { display: flex; }
+    #status-bar.error { border-color: var(--error); color: var(--error); }
+    #status-bar.running { border-color: var(--accent); color: var(--accent); }
+
+    /* ── Filters ── */
+    .filters {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 28px;
+    }
+
+    .filter-btn {
+      padding: 7px 18px;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 0.82rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .filter-btn:hover { border-color: var(--accent); color: var(--text); }
+
+    .filter-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .filter-btn[data-cat="Research"].active    { background: var(--research); border-color: var(--research); }
+    .filter-btn[data-cat="Industry"].active    { background: var(--industry); border-color: var(--industry); }
+    .filter-btn[data-cat="Open Source"].active { background: var(--opensource); border-color: var(--opensource); color: #000; }
+    .filter-btn[data-cat="Community"].active   { background: var(--community); border-color: var(--community); }
+
+    /* ── Stats row ── */
+    .stats-row {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 28px;
+      flex-wrap: wrap;
+    }
+
+    .stat-chip {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 16px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .stat-chip strong { color: var(--text); }
+
+    /* ── Grid ── */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+      gap: 20px;
+    }
+
+    /* ── Card ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transition: border-color 0.2s, transform 0.2s;
+      animation: fadeIn 0.35s ease both;
+    }
+
+    .card:hover {
+      border-color: var(--accent);
+      transform: translateY(-2px);
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .source-name {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .badge {
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 20px;
+      white-space: nowrap;
+    }
+
+    .badge-Research    { background: rgba(52,211,153,0.15); color: var(--research); }
+    .badge-Industry    { background: rgba(96,165,250,0.15); color: var(--industry); }
+    .badge-Open-Source { background: rgba(245,158,11,0.15); color: var(--opensource); }
+    .badge-Community   { background: rgba(244,114,182,0.15); color: var(--community); }
+
+    .card-title {
+      font-size: 0.98rem;
+      font-weight: 600;
+      line-height: 1.4;
+      color: var(--text);
+      text-decoration: none;
+      display: block;
+    }
+
+    .card-title:hover { color: var(--accent); }
+
+    .card-summary {
+      font-size: 0.85rem;
+      line-height: 1.6;
+      color: var(--muted);
+      flex: 1;
+    }
+
+    .card-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+
+    .card-date {
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
+    .score-badge {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--accent2);
+      background: rgba(167,139,250,0.12);
+      padding: 2px 8px;
+      border-radius: 10px;
+    }
+
+    /* ── Empty state ── */
+    .empty-state {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 80px 20px;
+      color: var(--muted);
+    }
+
+    .empty-state .icon { font-size: 3rem; margin-bottom: 16px; }
+    .empty-state h2 { font-size: 1.2rem; margin-bottom: 8px; color: var(--text); }
+    .empty-state p { font-size: 0.88rem; }
+
+    /* ── Responsive ── */
+    @media (max-width: 640px) {
+      header { padding: 14px 16px; flex-wrap: wrap; gap: 12px; }
+      main { padding: 20px 16px; }
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <h1>AI News Dashboard</h1>
+    <div class="subtitle">Top 15 articles ranked by relevance</div>
+  </div>
+  <div class="header-right">
+    <span id="last-updated">Never updated</span>
+    <button id="refresh-btn" onclick="triggerRefresh()">
+      <div class="spinner" id="spinner"></div>
+      <span id="refresh-label">Refresh</span>
+    </button>
+  </div>
+</header>
+
+<main>
+  <div id="status-bar">
+    <span id="status-msg"></span>
+  </div>
+
+  <div class="stats-row" id="stats-row" style="display:none">
+    <div class="stat-chip">Articles: <strong id="stat-count">—</strong></div>
+    <div class="stat-chip">Research: <strong id="stat-research">—</strong></div>
+    <div class="stat-chip">Industry: <strong id="stat-industry">—</strong></div>
+    <div class="stat-chip">Open Source: <strong id="stat-opensource">—</strong></div>
+    <div class="stat-chip">Community: <strong id="stat-community">—</strong></div>
+  </div>
+
+  <div class="filters">
+    <button class="filter-btn active" data-cat="All" onclick="setFilter('All', this)">All</button>
+    <button class="filter-btn" data-cat="Research" onclick="setFilter('Research', this)">Research</button>
+    <button class="filter-btn" data-cat="Industry" onclick="setFilter('Industry', this)">Industry</button>
+    <button class="filter-btn" data-cat="Open Source" onclick="setFilter('Open Source', this)">Open Source</button>
+    <button class="filter-btn" data-cat="Community" onclick="setFilter('Community', this)">Community</button>
+  </div>
+
+  <div class="grid" id="grid">
+    <div class="empty-state">
+      <div class="icon">🤖</div>
+      <h2>No articles yet</h2>
+      <p>Click <strong>Refresh</strong> to fetch and summarize the latest AI news.</p>
+    </div>
+  </div>
+</main>
+
+<script>
+  let allArticles = [];
+  let activeFilter = "All";
+  let pollTimer = null;
+
+  // ── Init ────────────────────────────────────────────────────────────────────
+
+  window.addEventListener("DOMContentLoaded", () => {
+    loadDigest();
+    checkStatus();
+  });
+
+  // ── Refresh ─────────────────────────────────────────────────────────────────
+
+  async function triggerRefresh() {
+    try {
+      const res = await fetch("/api/refresh", { method: "POST" });
+      const data = await res.json();
+      if (data.status === "started" || data.status === "already_running") {
+        setRefreshRunning(true);
+        showStatus("running", "Fetching and summarizing articles… this takes about 30–60 seconds.");
+        startPolling();
+      }
+    } catch (e) {
+      showStatus("error", "Could not connect to server: " + e.message);
+    }
+  }
+
+  function startPolling() {
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = setInterval(async () => {
+      const status = await checkStatus();
+      if (!status.running) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+        if (status.last_error) {
+          showStatus("error", "Error: " + status.last_error);
+          setRefreshRunning(false);
+        } else {
+          hideStatus();
+          setRefreshRunning(false);
+          loadDigest();
+        }
+      }
+    }, 3000);
+  }
+
+  async function checkStatus() {
+    try {
+      const res = await fetch("/api/status");
+      const status = await res.json();
+      if (status.running) {
+        setRefreshRunning(true);
+        showStatus("running", "Fetching and summarizing articles… this takes about 30–60 seconds.");
+        if (!pollTimer) startPolling();
+      }
+      if (status.digest_updated_at) {
+        document.getElementById("last-updated").textContent =
+          "Updated " + formatDate(status.digest_updated_at);
+      }
+      return status;
+    } catch (e) {
+      return { running: false };
+    }
+  }
+
+  // ── Load Digest ─────────────────────────────────────────────────────────────
+
+  async function loadDigest() {
+    try {
+      const res = await fetch("/api/digest");
+      if (!res.ok) return;
+      const data = await res.json();
+      allArticles = data.digest || [];
+      document.getElementById("last-updated").textContent =
+        "Updated " + formatDate(data.updated_at);
+      updateStats();
+      renderCards();
+    } catch (e) {
+      console.error("Failed to load digest:", e);
+    }
+  }
+
+  // ── Render ──────────────────────────────────────────────────────────────────
+
+  function setFilter(cat, btn) {
+    activeFilter = cat;
+    document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    renderCards();
+  }
+
+  function renderCards() {
+    const grid = document.getElementById("grid");
+    const filtered = activeFilter === "All"
+      ? allArticles
+      : allArticles.filter(a => a.category === activeFilter);
+
+    if (filtered.length === 0) {
+      grid.innerHTML = `
+        <div class="empty-state">
+          <div class="icon">🤖</div>
+          <h2>${allArticles.length === 0 ? "No articles yet" : "No articles in this category"}</h2>
+          <p>${allArticles.length === 0
+            ? "Click <strong>Refresh</strong> to fetch and summarize the latest AI news."
+            : "Try a different filter."}</p>
+        </div>`;
+      return;
+    }
+
+    grid.innerHTML = filtered.map((a, i) => {
+      const catClass = "badge-" + (a.category || "").replace(" ", "-");
+      return `
+        <div class="card" style="animation-delay: ${i * 0.04}s">
+          <div class="card-top">
+            <span class="source-name">${esc(a.source)}</span>
+            <span class="badge ${catClass}">${esc(a.category)}</span>
+          </div>
+          <a class="card-title" href="${esc(a.url)}" target="_blank" rel="noopener">
+            ${esc(a.title)}
+          </a>
+          <p class="card-summary">${esc(a.summary)}</p>
+          <div class="card-footer">
+            <span class="card-date">${formatDate(a.published)}</span>
+            <span class="score-badge">Score ${a.score}/10</span>
+          </div>
+        </div>`;
+    }).join("");
+  }
+
+  function updateStats() {
+    const counts = { Research: 0, Industry: 0, "Open Source": 0, Community: 0 };
+    allArticles.forEach(a => { if (counts[a.category] !== undefined) counts[a.category]++; });
+    document.getElementById("stat-count").textContent = allArticles.length;
+    document.getElementById("stat-research").textContent = counts.Research;
+    document.getElementById("stat-industry").textContent = counts.Industry;
+    document.getElementById("stat-opensource").textContent = counts["Open Source"];
+    document.getElementById("stat-community").textContent = counts.Community;
+    document.getElementById("stats-row").style.display = "flex";
+  }
+
+  // ── UI helpers ───────────────────────────────────────────────────────────────
+
+  function setRefreshRunning(running) {
+    const btn = document.getElementById("refresh-btn");
+    const spinner = document.getElementById("spinner");
+    const label = document.getElementById("refresh-label");
+    btn.disabled = running;
+    spinner.style.display = running ? "block" : "none";
+    label.textContent = running ? "Refreshing…" : "Refresh";
+  }
+
+  function showStatus(type, msg) {
+    const bar = document.getElementById("status-bar");
+    bar.className = "visible " + type;
+    document.getElementById("status-msg").textContent = msg;
+  }
+
+  function hideStatus() {
+    document.getElementById("status-bar").className = "";
+  }
+
+  function formatDate(iso) {
+    if (!iso) return "Unknown date";
+    try {
+      return new Date(iso).toLocaleString(undefined, {
+        month: "short", day: "numeric", year: "numeric",
+        hour: "2-digit", minute: "2-digit"
+      });
+    } catch { return iso; }
+  }
+
+  function esc(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+</script>
+</body>
+</html>
